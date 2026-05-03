@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 from pathlib import Path
 import tempfile
+from claude.analisis import MODO_ACTIVO
 
 from db.database import (
     inicializar_db,
@@ -32,17 +33,18 @@ inicializar_db()  # Crea tablas si no existen — seguro llamarlo siempre
 
 with st.sidebar:
     st.title("💰 Finanzas CMR")
-    if MODO_SIMULADO:
-        st.warning("Modo simulado activo — sin API key")
-    else:
+    if MODO_ACTIVO == "claude":
         st.success("Claude API conectada")
+    elif MODO_ACTIVO == "gemini":
+        st.success("Gemini API conectada")
+    else:
+        st.warning("Modo simulado activo — sin API key")
 
     st.divider()
     st.caption("Categorías disponibles")
 
     categorias_db = obtener_categorias()
     if not categorias_db:
-        # Insertar categorías por defecto si la DB está vacía
         for nombre in CATEGORIAS_EJEMPLO:
             insertar_categoria(nombre)
         categorias_db = obtener_categorias()
