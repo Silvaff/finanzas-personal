@@ -55,7 +55,7 @@ def insertar_gasto(
     fecha: str,
     descripcion: str,
     titular: str,
-    monto: int,
+    monto: float,
     cuotas_pendientes: int,
     valor_cuota: int,
 ) -> int:
@@ -63,7 +63,7 @@ def insertar_gasto(
     with obtener_conexion() as conexion:
         cursor = conexion.execute(
             """
-            INSERT INTO gastos
+            INSERT OR IGNORE INTO gastos
                 (fecha, descripcion, titular, monto, cuotas_pendientes, valor_cuota)
             VALUES (?, ?, ?, ?, ?, ?)
             """,

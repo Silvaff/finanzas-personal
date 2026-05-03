@@ -11,12 +11,13 @@ CREATE TABLE IF NOT EXISTS gastos (
     fecha DATE NOT NULL,
     descripcion TEXT NOT NULL,
     titular TEXT,
-    monto INTEGER NOT NULL,
+    monto REAL NOT NULL,
     cuotas_pendientes INTEGER,
     valor_cuota INTEGER,
     id_categoria INTEGER,
     categorizado_por TEXT CHECK(categorizado_por IN ('regla', 'claude', 'manual', NULL)),
-    FOREIGN KEY (id_categoria) REFERENCES categorias(id)
+    FOREIGN KEY (id_categoria) REFERENCES categorias(id),
+    UNIQUE (fecha, descripcion, monto)
 );
 
 -- Patrones de texto para categorización automática

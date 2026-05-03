@@ -7,7 +7,7 @@ def limpiar_monto(valor) -> int:
     """Convierte el monto del Excel a entero limpio."""
     if isinstance(valor, str):
         valor = valor.replace(".", "").replace(",", "").replace("$", "").strip()
-    return int(valor)
+    return float(valor)
 
 
 def limpiar_fecha(valor) -> str:
