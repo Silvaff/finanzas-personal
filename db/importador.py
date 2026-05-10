@@ -3,6 +3,18 @@ from pathlib import Path
 from db.database import insertar_gasto, obtener_conexion
 
 
+def detectar_tipo(descripcion: str) -> str:
+    """Infiere el tipo de transacción a partir de la descripción."""
+    desc = descripcion.upper()
+    if "PAGO TARJETA" in desc:
+        return "pago"
+    if "DEVOLUCION" in desc:
+        return "devolucion"
+    if "COMISION" in desc:
+        return "comision"
+    return "gasto"
+
+
 def limpiar_monto(valor) -> int:
     """Convierte el monto del Excel a entero limpio."""
     if isinstance(valor, str):
@@ -44,13 +56,15 @@ def importar_excel(ruta_archivo: str | Path) -> dict:
             if not descripcion:
                 continue
 
+            desc_limpia = str(descripcion).strip()
             insertar_gasto(
                 fecha=limpiar_fecha(fecha),
-                descripcion=str(descripcion).strip(),
+                descripcion=desc_limpia,
                 titular=str(titular).strip() if titular else None,
                 monto=limpiar_monto(monto),
                 cuotas_pendientes=int(cuotas_pendientes) if cuotas_pendientes else 0,
                 valor_cuota=int(valor_cuota) if valor_cuota else 0,
+                tipo=detectar_tipo(desc_limpia),
             )
             filas_procesadas += 1
 

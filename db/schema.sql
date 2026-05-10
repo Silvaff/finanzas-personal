@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS gastos (
     valor_cuota INTEGER,
     id_categoria INTEGER,
     categorizado_por TEXT CHECK(categorizado_por IN ('regla', 'claude', 'manual', NULL)),
+    tipo TEXT NOT NULL DEFAULT 'gasto' CHECK(tipo IN ('gasto', 'pago', 'devolucion', 'comision')),
     FOREIGN KEY (id_categoria) REFERENCES categorias(id),
     UNIQUE (fecha, descripcion, monto)
 );

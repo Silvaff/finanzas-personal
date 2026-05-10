@@ -58,16 +58,17 @@ def insertar_gasto(
     monto: float,
     cuotas_pendientes: int,
     valor_cuota: int,
+    tipo: str = "gasto",
 ) -> int:
     """Inserta un gasto sin categoría asignada y retorna su id."""
     with obtener_conexion() as conexion:
         cursor = conexion.execute(
             """
             INSERT OR IGNORE INTO gastos
-                (fecha, descripcion, titular, monto, cuotas_pendientes, valor_cuota)
-            VALUES (?, ?, ?, ?, ?, ?)
+                (fecha, descripcion, titular, monto, cuotas_pendientes, valor_cuota, tipo)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (fecha, descripcion, titular, monto, cuotas_pendientes, valor_cuota),
+            (fecha, descripcion, titular, monto, cuotas_pendientes, valor_cuota, tipo),
         )
         return cursor.lastrowid
 
@@ -106,3 +107,45 @@ def obtener_gastos() -> list[sqlite3.Row]:
             ORDER BY g.fecha DESC
             """
         ).fetchall()
+    
+# ---------------------------------------------------------------------------
+# Reglas de categorización
+# ---------------------------------------------------------------------------
+
+def insertar_regla(patron: str, id_categoria: int, prioridad: int = 0) -> int:
+    """Inserta una regla de categorización y retorna su id."""
+    with obtener_conexion() as conexion:
+        cursor = conexion.execute(
+            """
+            INSERT OR IGNORE INTO reglas_categoria (patron, id_categoria, prioridad)
+            VALUES (?, ?, ?)
+            """,
+            (patron.upper(), id_categoria, prioridad),
+        )
+        return cursor.lastrowid
+
+
+def obtener_reglas() -> list[sqlite3.Row]:
+    """Retorna todas las reglas ordenadas por prioridad descendente."""
+    with obtener_conexion() as conexion:
+        return conexion.execute(
+            """
+            SELECT r.*, c.nombre as categoria
+            FROM reglas_categoria r
+            JOIN categorias c ON r.id_categoria = c.id
+            ORDER BY r.prioridad DESC
+            """
+        ).fetchall()
+
+
+def aplicar_reglas(descripcion: str) -> int | None:
+    """
+    Busca si alguna regla coincide con la descripción.
+    Retorna el id_categoria si hay match, None si no hay.
+    """
+    reglas = obtener_reglas()
+    desc_upper = descripcion.upper()
+    for regla in reglas:
+        if regla["patron"] in desc_upper:
+            return regla["id_categoria"]
+    return None
