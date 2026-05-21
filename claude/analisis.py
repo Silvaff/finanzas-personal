@@ -11,9 +11,7 @@ load_dotenv()
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-MODO_SIMULADO = not ANTHROPIC_API_KEY and not GEMINI_API_KEY
-
-if ANTHROPIC_API_KEY:
+if ANTHROPIC_API_KEY and ANTHROPIC_API_KEY != "tu_api_key_aqui":
     import anthropic
     cliente_anthropic = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
     MODO_ACTIVO = "claude"
@@ -22,7 +20,10 @@ elif GEMINI_API_KEY:
     cliente_gemini = genai.Client(api_key=GEMINI_API_KEY)
     MODO_ACTIVO = "gemini"
 else:
-    MODO_ACTIVO = "simulado"
+    import ollama as ollama_client
+    MODO_ACTIVO = "ollama"
+
+MODO_SIMULADO = False
 
 
 # ---------------------------------------------------------------------------
@@ -45,19 +46,16 @@ def categorizar_descripcion(descripcion: str, categorias: list[str]) -> dict:
         return _categorizar_con_claude(descripcion, categorias)
     elif MODO_ACTIVO == "gemini":
         return _categorizar_con_gemini(descripcion, categorias)
-    return _categorizar_simulado(descripcion, categorias)
+    return _categorizar_con_ollama(descripcion, categorias)
 
 
 def categorizar_lote(descripciones: list[str], categorias: list[str]) -> list[dict]:
-    """
-    Categoriza una lista de descripciones.
-    Gemini usa lotes pequeños para respetar el rate limit del tier gratuito.
-    """
+    """Categoriza una lista de descripciones."""
     if MODO_ACTIVO == "claude":
         return _categorizar_lote_con_claude(descripciones, categorias)
     elif MODO_ACTIVO == "gemini":
         return _categorizar_lote_con_gemini(descripciones, categorias)
-    return [_categorizar_simulado(d, categorias) for d in descripciones]
+    return _categorizar_lote_con_ollama(descripciones, categorias)
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +146,6 @@ def _categorizar_con_gemini(descripcion: str, categorias: list[str]) -> dict:
 def _categorizar_lote_con_gemini(
     descripciones: list[str], categorias: list[str]
 ) -> list[dict]:
-    """Procesa en lotes de 50 para respetar el rate limit del tier gratuito."""
     categorias_str = ", ".join(categorias)
     resultados = []
     tamano_lote = 50
@@ -177,7 +174,6 @@ def _categorizar_lote_con_gemini(
                 "fuente": "gemini",
             })
 
-        # Pausa entre lotes para respetar rate limit
         if i + tamano_lote < len(descripciones):
             time.sleep(3)
 
@@ -185,20 +181,69 @@ def _categorizar_lote_con_gemini(
 
 
 # ---------------------------------------------------------------------------
-# Implementación simulada
+# Implementación Ollama (local)
 # ---------------------------------------------------------------------------
 
-def _categorizar_simulado(descripcion: str, categorias: list[str]) -> dict:
-    desc = descripcion.lower()
-    reglas_simuladas = {
-        "Supermercado": ["lider", "jumbo", "unimarc", "santa isabel", "tottus"],
-        "Restaurante":  ["restaurant", "sushi", "pizza", "burger", "cafe", "mcdonalds"],
-        "Transporte":   ["uber", "cabify", "copec", "shell", "bencina"],
-        "Salud":        ["farmacia", "clinica", "medico", "salcobrand", "cruz verde"],
-        "Entretenimiento": ["cine", "spotify", "netflix", "steam"],
-        "Ropa":         ["falabella", "ripley", "zara", "h&m"],
+def _limpiar_categoria(texto: str, categorias: list[str]) -> str:
+    """
+    Extrae el nombre exacto de la categoría desde la respuesta del modelo.
+    Maneja casos donde el modelo agrega texto extra.
+    """
+    texto = texto.strip()
+    for categoria in categorias:
+        if categoria.lower() in texto.lower():
+            return categoria
+    return "Otro"
+
+
+def _prompt_categoria(descripcion: str, categorias: list[str]) -> str:
+    categorias_str = ", ".join(categorias)
+    return (
+        f"Eres un asistente de finanzas personales chileno. "
+        f"Categoriza descripciones de tarjeta de crédito CMR Falabella.\n\n"
+        f"Contexto: las descripciones suelen comenzar con 'COMPRA' seguido del comercio. "
+        f"Ejemplos chilenos: LIDER/JUMBO/UNIMARC/ALVI=Supermercado, "
+        f"UBER/CABIFY/COPEC=Transporte, ALIEXPRESS/MERCADO LIBRE/AMAZON=Compras Online, "
+        f"NETFLIX/SPOTIFY/STEAM=Entretenimiento, FARMACIA/CLINICA=Salud.\n\n"
+        f"Descripción: {descripcion}\n"
+        f"Categorías disponibles: {categorias_str}\n\n"
+        f"Responde SOLO con el nombre exacto de la categoría, sin explicación."
+    )
+
+
+def _categorizar_con_ollama(descripcion: str, categorias: list[str]) -> dict:
+    respuesta = ollama_client.chat(
+        model="qwen2.5:7b",
+        messages=[{"role": "user", "content": _prompt_categoria(descripcion, categorias)}],
+    )
+    categoria = _limpiar_categoria(respuesta.message.content, categorias)
+    return {
+        "descripcion": descripcion,
+        "categoria": categoria,
+        "fuente": "ollama",
     }
-    for categoria, palabras in reglas_simuladas.items():
-        if any(p in desc for p in palabras):
-            return {"descripcion": descripcion, "categoria": categoria, "fuente": "simulado"}
-    return {"descripcion": descripcion, "categoria": "Otro", "fuente": "simulado"}
+
+
+def _categorizar_lote_con_ollama(
+    descripciones: list[str], categorias: list[str]
+) -> list[dict]:
+    """
+    Primero aplica reglas fijas, luego Ollama solo para lo que no matchea.
+    Reduce llamadas al modelo y mejora consistencia.
+    """
+    from db.database import aplicar_reglas, obtener_categorias
+    cats = {c["id"]: c["nombre"] for c in obtener_categorias()}
+    resultados = []
+
+    for descripcion in descripciones:
+        id_categoria = aplicar_reglas(descripcion)
+        if id_categoria:
+            resultados.append({
+                "descripcion": descripcion,
+                "categoria": cats[id_categoria],
+                "fuente": "regla",
+            })
+        else:
+            resultados.append(_categorizar_con_ollama(descripcion, categorias))
+
+    return resultados

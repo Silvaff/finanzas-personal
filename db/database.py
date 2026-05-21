@@ -138,6 +138,81 @@ def obtener_reglas() -> list[sqlite3.Row]:
         ).fetchall()
 
 
+def obtener_config(clave: str, por_defecto: str = None) -> str | None:
+    """Lee un valor de la tabla config."""
+    with obtener_conexion() as con:
+        row = con.execute("SELECT valor FROM config WHERE clave = ?", (clave,)).fetchone()
+        return row["valor"] if row else por_defecto
+
+
+def guardar_config(clave: str, valor: str) -> None:
+    """Persiste un valor en la tabla config."""
+    with obtener_conexion() as con:
+        con.execute(
+            "INSERT OR REPLACE INTO config (clave, valor) VALUES (?, ?)",
+            (clave, str(valor)),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Ahorro mensual
+# ---------------------------------------------------------------------------
+
+def guardar_ahorro_mes(mes: str, monto: float) -> None:
+    with obtener_conexion() as con:
+        con.execute(
+            "INSERT OR REPLACE INTO ahorro_mensual (mes, monto) VALUES (?, ?)",
+            (mes, monto),
+        )
+
+
+def obtener_ahorros() -> list[sqlite3.Row]:
+    with obtener_conexion() as con:
+        return con.execute("SELECT * FROM ahorro_mensual ORDER BY mes").fetchall()
+
+
+# ---------------------------------------------------------------------------
+# Metas de ahorro
+# ---------------------------------------------------------------------------
+
+def insertar_meta(
+    nombre: str,
+    monto_objetivo: float,
+    fecha_objetivo: str = None,
+    descripcion: str = None,
+) -> int:
+    with obtener_conexion() as con:
+        cur = con.execute(
+            """INSERT INTO metas_ahorro (nombre, monto_objetivo, fecha_objetivo, descripcion)
+               VALUES (?, ?, ?, ?)""",
+            (nombre, monto_objetivo, fecha_objetivo, descripcion),
+        )
+        return cur.lastrowid
+
+
+def actualizar_meta_monto(id_meta: int, monto_actual: float) -> None:
+    with obtener_conexion() as con:
+        con.execute(
+            "UPDATE metas_ahorro SET monto_actual = ?, completada = (? >= monto_objetivo) WHERE id = ?",
+            (monto_actual, monto_actual, id_meta),
+        )
+
+
+def obtener_metas() -> list[sqlite3.Row]:
+    with obtener_conexion() as con:
+        return con.execute(
+            """SELECT * FROM metas_ahorro
+               ORDER BY completada ASC,
+                        CASE WHEN fecha_objetivo IS NULL THEN 1 ELSE 0 END,
+                        fecha_objetivo ASC"""
+        ).fetchall()
+
+
+def eliminar_meta(id_meta: int) -> None:
+    with obtener_conexion() as con:
+        con.execute("DELETE FROM metas_ahorro WHERE id = ?", (id_meta,))
+
+
 def aplicar_reglas(descripcion: str) -> int | None:
     """
     Busca si alguna regla coincide con la descripción.

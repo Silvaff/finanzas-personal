@@ -21,6 +21,29 @@ CREATE TABLE IF NOT EXISTS gastos (
     UNIQUE (fecha, descripcion, monto)
 );
 
+-- Configuración general de la aplicación
+CREATE TABLE IF NOT EXISTS config (
+    clave TEXT PRIMARY KEY,
+    valor TEXT
+);
+
+-- Ahorro real registrado por mes
+CREATE TABLE IF NOT EXISTS ahorro_mensual (
+    mes  TEXT PRIMARY KEY,
+    monto REAL NOT NULL DEFAULT 0
+);
+
+-- Metas de ahorro
+CREATE TABLE IF NOT EXISTS metas_ahorro (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre          TEXT NOT NULL,
+    monto_objetivo  REAL NOT NULL,
+    monto_actual    REAL NOT NULL DEFAULT 0,
+    fecha_objetivo  DATE,
+    descripcion     TEXT,
+    completada      INTEGER NOT NULL DEFAULT 0
+);
+
 -- Patrones de texto para categorización automática
 CREATE TABLE IF NOT EXISTS reglas_categoria (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
