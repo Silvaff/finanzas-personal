@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Variables de entorno — NUNCA subir al repo
+.env
+
+# Base de datos local (se regenera desde el Excel)
+*.db
+*.sqlite
